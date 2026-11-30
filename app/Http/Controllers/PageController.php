@@ -25,6 +25,20 @@ class PageController extends Controller
             return app(AppointmentController::class)->index();
         }
 
+        // Old WordPress /page/N pagination (frozen on the captured blog pages,
+        // so its links 404) → the dynamic archive with a working ?page query.
+        if (preg_match('#^(ar/)?(blogs?|المدونة-الطبية|المدونة)/page/(\d+)$#u', $path, $m)) {
+            $isAr = $m[1] === 'ar/' || in_array($m[2], ['المدونة-الطبية', 'المدونة'], true);
+            $n = max(1, (int) $m[3]);
+
+            return redirect(($isAr ? '/ar/blogs' : '/blogs') . ($n > 1 ? '?page=' . $n : ''), 301);
+        }
+
+        // Old captured Arabic blog-index slugs → the canonical dynamic Arabic blog.
+        if (in_array($path, ['المدونة-الطبية', 'ar/المدونة-الطبية', 'المدونة', 'ar/المدونة'], true)) {
+            return redirect('/ar/blogs', 301);
+        }
+
         // The living-blog archive must always render dynamically from the posts
         // table — even at the trailing-slash URL /blogs/ (the canonical one),
         // which otherwise falls through to the frozen captured blog page and
