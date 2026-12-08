@@ -23,12 +23,13 @@ class ListRedirects extends ListRecords
                 ->icon('heroicon-o-arrow-up-tray')
                 ->color('primary')
                 ->modalHeading('Import redirects from a CSV')
-                ->modalDescription('Upload a crawl/coverage export (e.g. from Google Search Console). '
-                    . 'The tool reads every URL, auto-detects the matching current page, and creates a 301 redirect. '
-                    . 'URLs that are already correct are skipped.')
+                ->modalDescription('Upload a two-column CSV with a header row "from,to": the OLD URL '
+                    . '(the one Google still has / that 404s) and the NEW URL it should land on. '
+                    . 'Full URLs or bare paths both work, Arabic included. A 301 is created only when the '
+                    . 'target actually resolves to a live page — targets that would 404 are reported, not created.')
                 ->schema([
                     FileUpload::make('file')
-                        ->label('CSV file')
+                        ->label('CSV file (from,to)')
                         ->acceptedFileTypes(['text/csv', 'text/plain', 'application/vnd.ms-excel', 'application/csv'])
                         ->storeFiles(false)
                         ->required(),
@@ -45,7 +46,8 @@ class ListRedirects extends ListRecords
 
                     Notification::make()
                         ->title('Import finished')
-                        ->body("Created: {$r['created']} · Updated: {$r['updated']} · Skipped (already correct): {$r['skipped']}")
+                        ->body("Created: {$r['created']} · Updated: {$r['updated']} · Skipped: {$r['skipped']} · "
+                            . "Broken target (not created): {$r['broken']}")
                         ->success()
                         ->persistent()
                         ->send();

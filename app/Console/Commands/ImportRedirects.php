@@ -22,7 +22,7 @@ class ImportRedirects extends Command
 
         $r = RedirectImporter::fromCsv($file, ! $this->option('no-overwrite'));
 
-        $this->info("Created: {$r['created']}  Updated: {$r['updated']}  Skipped (already correct): {$r['skipped']}");
+        $this->info("Created: {$r['created']}  Updated: {$r['updated']}  Skipped: {$r['skipped']}  Broken target (not created): {$r['broken']}");
 
         return self::SUCCESS;
     }
