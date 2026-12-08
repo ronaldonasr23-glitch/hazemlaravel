@@ -88,8 +88,11 @@ class ArticleImporter
 
             $publishAt = $startAt->copy()->addDays($created * $intervalDays);
 
+            // Image filename stays ASCII (Latin) even for Arabic slugs, so the
+            // static file is served without any UTF-8 path encoding surprises.
+            $imageBase = Str::slug($title) ?: $slug;
             $featured = isset($imageIndex[$rowNum])
-                ? self::storeThumbnail($imageIndex[$rowNum], $slug)
+                ? self::storeThumbnail($imageIndex[$rowNum], $imageBase)
                 : null;
 
             // Articles are served at their path by the catch-all, so new ones
@@ -172,14 +175,14 @@ class ArticleImporter
                 continue;
             }
 
-            $post = Post::where('slug', Str::slug($title))->first()
+            $post = Post::where('slug', self::slugify($title))->first()
                 ?? Post::where('title', $title)->first();
             if (! $post) {
                 $notFound++;
                 continue;
             }
 
-            if ($path = self::storeThumbnail($imageIndex[$rowNum], $post->slug)) {
+            if ($path = self::storeThumbnail($imageIndex[$rowNum], Str::slug($title) ?: $post->slug)) {
                 $post->update(['featured_image' => $path]);
                 $updated++;
             }
@@ -300,10 +303,44 @@ class ArticleImporter
 
     protected static function uniqueSlug(string $title): string
     {
-        $base = Str::slug($title) ?: 'article';
+        return self::makeSlug($title);
+    }
+
+    /**
+     * Build a URL slug from a title. Arabic titles keep their Arabic letters so
+     * the URL reads naturally (e.g. "علاج-الديسك-في-دبي"); English titles use the
+     * usual Latin slug. Tatweel and harakat are stripped; spaces and punctuation
+     * become hyphens.
+     */
+    public static function slugify(string $title): string
+    {
+        $t = trim($title);
+
+        if (preg_match('/[\x{0600}-\x{06FF}]/u', $t)) {
+            // Strip tatweel (ـ) and harakat/diacritics so words stay intact.
+            $t = preg_replace('/[\x{0640}\x{064B}-\x{0652}\x{0670}]/u', '', $t);
+            $t = mb_strtolower($t, 'UTF-8');
+            // Keep Arabic letters, Latin letters and digits; the rest -> hyphen.
+            $t = preg_replace('/[^\x{0621}-\x{064A}a-z0-9]+/u', '-', $t);
+            $t = trim(preg_replace('/-+/', '-', $t), '-');
+
+            return $t !== '' ? $t : 'article';
+        }
+
+        return Str::slug($t) ?: 'article';
+    }
+
+    /** Unique slug for $title, optionally ignoring an existing post's own row. */
+    public static function makeSlug(string $title, ?int $ignoreId = null): string
+    {
+        $base = self::slugify($title);
         $slug = $base;
         $n = 2;
-        while (Post::where('slug', $slug)->exists()) {
+        while (
+            Post::where('slug', $slug)
+                ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+                ->exists()
+        ) {
             $slug = $base . '-' . $n++;
         }
 
